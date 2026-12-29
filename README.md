@@ -12,7 +12,7 @@ Run `PULSE3D-Control-Center-Setup.exe`. The installer is unsigned, so SmartScree
 
 ## Set up audio processing
 1. Install VB-CABLE (https://vb-audio.com/Cable/) and reboot.
-2. In Windows Sound settings make **CABLE Input** the default output. Leave the headset microphone as is.
+2. The app makes **CABLE Input** the default output while processing runs, and switches back afterwards.
 3. In the app, Setup: Source = CABLE Input, Headset output = your headset.
 4. Home: turn on **Enhance audio**.
 For 7.1 surround, configure CABLE Input as 7.1 in the classic Sound control panel.
@@ -53,3 +53,6 @@ Settings, last status and `app.log` live in `%APPDATA%\local.pulse3d.control`.
 On Windows with Rust (MSVC) and Node: `cd ui && npm ci && npm run build`, then
 `cargo build --release -p pulse3d-control --features tauri/custom-protocol`.
 Tests: `cargo test -p p3d-core`.
+
+## Equaliser without VB-CABLE
+Install Equalizer APO, tick the headset in its Configurator and restart. The app detects it and writes `config/pulse3d.txt`. Surround and clarity still need the VB-CABLE route.

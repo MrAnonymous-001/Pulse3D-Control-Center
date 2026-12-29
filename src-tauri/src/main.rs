@@ -1,7 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod audio;
 mod device;
-mod keys;
+mod alert;
+mod equalizer { pub mod apo; }
+mod input { pub mod keys; }
+mod overlay;
+use input::keys;
 mod sessions;
 
 use p3d_core::{action::Action, buttons::{self, Button, ButtonAction}, dsp::Params, mixer::{self, Role}, settings::{MicProfile, Preset, Settings}};
@@ -13,6 +17,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 struct Core {
@@ -36,7 +41,7 @@ impl Core {
             let shown = tray_key(&s);
             f(&mut s);
             tray_changed = shown != tray_key(&s);
-            self.engine.set_params(s.params.clone());
+            self.engine.set_params(engine_params(&s.params));
             self.engine.set_mic(s.mic.clone());
             self.engine.route(s.routing.clone());
         }
@@ -64,6 +69,20 @@ impl Core {
 #[derive(Clone, Copy, Serialize)]
 struct Press { button: Button, at: u64, count: u64 }
 
+/// Equalizer APO takes over the tone controls when present, so they are not applied twice.
+fn engine_params(p: &p3d_core::dsp::Params) -> p3d_core::dsp::Params {
+    let mut p = p.clone();
+    if equalizer::apo::write(&p) {
+        (p.eq, p.bass, p.treble, p.preamp) = ([0.0; 10], 0.0, 0.0, 0.0);
+    }
+    p
+}
+
+#[tauri::command]
+fn apo_active() -> bool {
+    equalizer::apo::dir().is_some()
+}
+
 fn button_pressed(app: &AppHandle, button: Button) {
     let core = app.state::<Core>();
     {
@@ -80,12 +99,18 @@ fn button_pressed(app: &AppHandle, button: Button) {
     let _ = app.emit("changed", ());
 }
 
+fn notify(app: &AppHandle, body: &str) {
+    if let Err(e) = app.notification().builder().title("PULSE 3D").body(body).show() {
+        log::warn!("Notification: {e}");
+    }
+}
+
 fn run_action(app: &AppHandle, button: Button, action: ButtonAction) {
     let core = app.state::<Core>();
     let choose = |s: &mut Settings, name: String| { apply_preset(s, &name); s.default_preset = s.preset.clone(); };
     match action {
         ButtonAction::Nothing => {}
-        ButtonAction::Balance => core.edit(app, |s| s.balance = buttons::step(s.balance, button)),
+        ButtonAction::Balance => core.edit(app, |s| { s.balance = buttons::step(s.balance, button); s.mixer_on = true; }),
         ButtonAction::NextPreset => core.edit(app, next_preset),
         ButtonAction::PrevPreset => core.edit(app, |s| {
             let n = s.presets.len();
@@ -99,6 +124,26 @@ fn run_action(app: &AppHandle, button: Button, action: ButtonAction) {
         ButtonAction::PlayPause => keys::tap(&[keys::PLAY_PAUSE]),
         ButtonAction::NextTrack => keys::tap(&[keys::NEXT_TRACK]),
         ButtonAction::PrevTrack => keys::tap(&[keys::PREV_TRACK]),
+        ButtonAction::VolumeMute => keys::tap(&[0xAD]),
+        ButtonAction::Screenshot => keys::tap(&[0x5B, 0x10, 0x53]),
+        ButtonAction::ShowApp => show(app),
+        ButtonAction::BatteryStatus => {
+            let live = core.device.state.lock().unwrap().live.clone();
+            let text = match live.map(|l| l.status) {
+                Some(s) if s.charging => "Headset is charging".to_string(),
+                Some(s) => s.battery.map_or("Battery level unknown".into(), |b| format!("Battery {b}%")),
+                None => "No battery report yet".into(),
+            };
+            notify(app, &text);
+        }
+        // Explorer opens the file with whatever Windows associates with it.
+        ButtonAction::Run { path } => {
+            if !std::path::Path::new(&path).is_file() {
+                notify(app, &format!("Button file not found: {path}"));
+            } else if let Err(e) = std::process::Command::new("explorer").arg(&path).spawn() {
+                notify(app, &format!("Could not open file: {e}"));
+            }
+        }
         ButtonAction::Keys { keys: text } => match buttons::parse_keys(&text) {
             Ok(codes) => keys::tap(&codes),
             Err(e) => log::warn!("Button keys: {e}"),
@@ -227,18 +272,25 @@ fn act(app: AppHandle, core: State<Core>, action: Action) -> Result<(), String> 
                 s.mic_profiles.push(MicProfile { name, params });
             })
         }
-        Action::Routing { routing } => core.edit(&app, |s| s.routing = routing),
-        Action::Role { exe, role } => core.edit(&app, |s| { s.roles.insert(exe, role); }),
-        Action::Level { exe, level } => core.edit(&app, |s| { s.levels.insert(exe, level.clamp(0.0, 1.0)); }),
-        Action::Prefs { mixer_on, balance, auto_switch, accent, close_to_tray, shortcuts } => {
+        Action::Routing { mut routing } => {
+            if routing.engine_on && routing.source.is_none() {
+                routing.source = audio::devices().outputs.into_iter().find(|n| n.to_lowercase().contains("cable input"));
+            }
+            core.edit(&app, |s| s.routing = routing)
+        }
+        Action::Role { exe, role } => core.edit(&app, |s| { s.roles.insert(exe, role); s.mixer_on = true; }),
+        Action::Level { exe, level } => core.edit(&app, |s| { s.levels.insert(exe, level.clamp(0.0, 1.0)); s.mixer_on = true; }),
+        Action::Prefs { mixer_on, balance, auto_switch, accent, close_to_tray, shortcuts, battery_alert } => {
             let shortcuts_changed = core.settings.lock().unwrap().shortcuts != shortcuts;
             core.edit(&app, |s| {
-                s.mixer_on = mixer_on;
+                // Moving the balance switches the mixer on by itself.
+                s.mixer_on = mixer_on || (!s.mixer_on && balance != s.balance);
                 s.balance = balance.min(80);
                 s.auto_switch = auto_switch;
                 s.accent = accent;
                 s.close_to_tray = close_to_tray;
                 s.shortcuts = shortcuts;
+                if let Some(v) = battery_alert { s.battery_alert = v.min(90); }
             });
             if shortcuts_changed { register_shortcuts(&app, shortcuts); }
         }
@@ -246,6 +298,10 @@ fn act(app: AppHandle, core: State<Core>, action: Action) -> Result<(), String> 
             for a in [&chat, &game] {
                 if let ButtonAction::Keys { keys } = a {
                     buttons::parse_keys(keys)?;
+                }
+                if let ButtonAction::Run { path } = a {
+                    let p = std::path::Path::new(path);
+                    if !p.is_absolute() || !p.is_file() { return Err("Choose a file that exists".into()); }
                 }
             }
             core.edit(&app, |s| { s.button_chat = chat; s.button_game = game; s.swap_buttons = swap; });
@@ -256,6 +312,20 @@ fn act(app: AppHandle, core: State<Core>, action: Action) -> Result<(), String> 
         }
     }
     Ok(())
+}
+
+#[tauri::command(async)]
+fn pick_file(app: AppHandle) -> Option<String> {
+    app.dialog().file().blocking_pick_file()?.into_path().ok().map(|p| p.to_string_lossy().into_owned())
+}
+
+#[tauri::command(async)]
+fn test_button(app: AppHandle, core: State<Core>, chat: bool) {
+    let (button, action) = {
+        let s = core.settings.lock().unwrap();
+        if chat { (Button::Chat, s.button_chat.clone()) } else { (Button::Game, s.button_game.clone()) }
+    };
+    run_action(&app, button, action);
 }
 
 #[tauri::command]
@@ -331,6 +401,7 @@ fn open_link(which: &str) -> Result<(), String> {
     let target = match which {
         "sound" => "ms-settings:sound",
         "cable" => "https://vb-audio.com/Cable/",
+        "apo" => "https://sourceforge.net/projects/equalizerapo/",
         _ => return Err("Unknown link".into()),
     };
     std::process::Command::new("explorer").arg(target).spawn().map(|_| ()).map_err(|e| e.to_string())
@@ -419,12 +490,32 @@ fn mix(core: &Core, on: bool) {
     }
 }
 
+/// While processing runs, apps must play into the cable; otherwise into the headset.
+fn point_windows(core: &Core, at_cable: bool) {
+    let r = core.settings.lock().unwrap().routing.clone();
+    let Some(cable) = r.source.filter(|n| n.to_lowercase().contains("cable")) else { return };
+    let mut wanted: Vec<String> = if at_cable { vec![cable] } else { r.output.into_iter().collect() };
+    // Headset unplugged: fall back to any real device rather than leave silence.
+    if !at_cable {
+        wanted.extend(audio::devices().outputs.into_iter().filter(|n| !n.to_lowercase().contains("cable")));
+    }
+    for name in wanted {
+        match sessions::set_default(&name) {
+            Ok(()) => return,
+            Err(e) => log::warn!("Default device: {e}"),
+        }
+    }
+}
+
 /// Mixer enforcement, per-app preset switching and debounced saving.
 fn worker(app: AppHandle, wake: mpsc::Receiver<()>) {
     // The sound settings in place before an automatic switch, unsaved edits included.
     let mut before: Option<(Params, String)> = None;
     let mut applied = String::new();
     let mut last_fg = String::new();
+    // The threshold already announced, so each discharge warns once.
+    let mut warned = None;
+    let mut switched = false;
     loop {
         if wake.recv_timeout(Duration::from_millis(1500)).is_ok() {
             // Coalesce the burst a slider drag produces.
@@ -436,7 +527,29 @@ fn worker(app: AppHandle, wake: mpsc::Receiver<()>) {
             let s = core.settings.lock().unwrap();
             (s.mixer_on, s.auto_switch)
         };
+        let running = core.engine.status.lock().unwrap().output_running;
+        if running != switched {
+            switched = running;
+            point_windows(&core, running);
+        }
         mix(&core, on);
+        let alert = core.settings.lock().unwrap().battery_alert;
+        let live = core.device.state.lock().unwrap().live.clone();
+        if let Some(st) = live.map(|l| l.status) {
+            match st.battery {
+                Some(b) if st.headset_on && alert > 0 && b <= alert => {
+                    if warned != Some(alert) {
+                        warned = Some(alert);
+                        notify(&app, &format!("Battery low: {b}%. Time to charge."));
+                        overlay::show(&app, "BATTERY LOW", &format!("{b}% · time to charge"));
+                        alert::chime();
+                    }
+                }
+                Some(b) if b > alert => warned = None,
+                None if st.charging => warned = None,
+                _ => {}
+            }
+        }
         if !auto {
             before = None;
             last_fg.clear();
@@ -484,6 +597,7 @@ fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
         .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(|app, s, e| {
             if e.state() == ShortcutState::Pressed { on_shortcut(app, s) }
@@ -506,7 +620,7 @@ fn main() {
 
             let h = handle.clone();
             let engine = audio::Engine::start(move || { let _ = h.emit("changed", ()); });
-            engine.set_params(settings.params.clone());
+            engine.set_params(engine_params(&settings.params));
             engine.set_mic(settings.mic.clone());
             engine.route(settings.routing.clone());
 
@@ -515,12 +629,18 @@ fn main() {
             let device = device::Monitor::start(dir.join("last-status.json"), move |st| {
                 let Some(core) = on_report.try_state::<Core>() else { return };
                 let swap = core.settings.lock().unwrap().swap_buttons;
+                if buttons::pressed(st.event, swap).is_none() {
+                    let balance = core.settings.lock().unwrap().balance;
+                    overlay::headset(&on_report, st, balance);
+                }
                 let Some(button) = buttons::pressed(st.event, swap) else { return };
                 // The same report twice within 120 ms is one press.
                 let now = std::time::Instant::now();
                 let repeat = previous.replace(Some((st, now))).is_some_and(|(old, at)| old == st && now.duration_since(at) < Duration::from_millis(120));
                 if !repeat {
                     button_pressed(&on_report, button);
+                    let balance = core.settings.lock().unwrap().balance;
+                    overlay::headset(&on_report, st, balance);
                 }
             }, move || { let _ = on_change.emit("changed", ()); });
 
@@ -547,6 +667,7 @@ fn main() {
                     }
                 })
                 .build(app)?;
+            if let Err(e) = overlay::create(&handle) { log::warn!("Overlay: {e}"); }
             build_tray_menu(&handle)?;
             register_shortcuts(&handle, shortcuts);
             thread::spawn(move || worker(handle, rx));
@@ -556,7 +677,7 @@ fn main() {
             Ok(())
         })
         .on_window_event(|w, e| {
-            if let WindowEvent::CloseRequested { api, .. } = e {
+            if let ("main", WindowEvent::CloseRequested { api, .. }) = (w.label(), e) {
                 if w.state::<Core>().settings.lock().unwrap().close_to_tray {
                     api.prevent_close();
                     let _ = w.hide();
@@ -565,13 +686,16 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![snapshot, meters, devices, mixer_apps, act, set_autostart, test_tone, export_presets, import_presets, diagnostics, export_diagnostics, open_link])
+        .invoke_handler(tauri::generate_handler![snapshot, meters, devices, mixer_apps, act, set_autostart, test_tone, export_presets, import_presets, diagnostics, export_diagnostics, open_link, pick_file, test_button, apo_active])
         .build(tauri::generate_context!());
     match app {
         Ok(app) => app.run(|app, e| {
             if let tauri::RunEvent::Exit = e {
                 if let Some(core) = app.try_state::<Core>() {
                     mix(&core, false);
+                    if core.engine.status.lock().unwrap().output_running {
+                        point_windows(&core, false);
+                    }
                     core.dirty.store(true, Relaxed);
                     core.save();
                 }

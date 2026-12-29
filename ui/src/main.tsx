@@ -2,9 +2,9 @@ import { ReactNode, StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/manrope";
 import "@fontsource-variable/sora";
-import { api, Snapshot } from "./api";
-import { Buttons, Device, Equalizer, Home, Microphone, Mixer, PageProps, Profiles, SettingsPage, Setup, headsetSummary } from "./pages";
-import "./style.css";
+import { api, Snapshot } from "./lib/api";
+import { Buttons, Creator, Device, Equalizer, Home, Microphone, Mixer, PageProps, Profiles, SettingsPage, Setup, headsetSummary } from "./pages";
+import "./styles/style.css";
 
 const PAGES: [string, (p: PageProps) => ReactNode, string][] = [
   ["Home", Home, "M3 11l9-8 9 8v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"],
@@ -16,6 +16,7 @@ const PAGES: [string, (p: PageProps) => ReactNode, string][] = [
   ["Setup", Setup, "M9 2v6M15 2v6M6 8h12v3a6 6 0 01-12 0zM12 17v5"],
   ["Device", Device, "M3 12h4l3 8 4-16 3 8h4"],
   ["Settings", SettingsPage, "M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"],
+  ["Creator", Creator, "M3 7l4 4 5-7 5 7 4-4-2 12H5z"],
 ];
 
 function App() {

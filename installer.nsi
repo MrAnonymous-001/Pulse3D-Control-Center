@@ -21,6 +21,7 @@ Section
   File "target/x86_64-pc-windows-gnu/release/WebView2Loader.dll"
   File "README.md"
   WriteUninstaller "$INSTDIR\uninstall.exe"
+  WriteRegStr HKCU "Software\Classes\AppUserModelId\local.pulse3d.control" "DisplayName" "PULSE 3D Control Center"
   CreateShortcut "$SMPROGRAMS\PULSE 3D Control Center.lnk" "$INSTDIR\pulse3d-control.exe"
   WriteRegStr HKCU "${UNKEY}" "DisplayName" "PULSE 3D Control Center"
   WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "0.2.0"
@@ -40,4 +41,5 @@ Section "Uninstall"
   Delete "$SMPROGRAMS\PULSE 3D Control Center.lnk"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "PULSE 3D Control Center"
   DeleteRegKey HKCU "${UNKEY}"
+  DeleteRegKey HKCU "Software\Classes\AppUserModelId\local.pulse3d.control"
 SectionEnd
