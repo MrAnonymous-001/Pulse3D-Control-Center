@@ -1,0 +1,26 @@
+[package]
+name = "pulse3d-control"
+version = "0.2.0"
+edition = "2021"
+description = "Companion app for the PULSE 3D wireless headset"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+p3d-core = { path = "../core" }
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-autostart = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+cpal = "0.16"
+rtrb = "0.3"
+hidapi = { version = "2", default-features = false, features = ["windows-native"] }
+log = "0.4"
+simplelog = "0.12"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.61", features = ["Win32_Foundation", "Win32_Media_Audio", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse"] }
