@@ -1,0 +1,2 @@
+# Let the logged-in user read the PULSE 3D adapter's status reports.
+KERNEL=="hidraw*", ATTRS{idVendor}=="054c", ATTRS{idProduct}=="0d5e", TAG+="uaccess"
