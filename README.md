@@ -19,6 +19,16 @@ For 7.1 surround, configure CABLE Input as 7.1 in the classic Sound control pane
 To send the processed microphone to chat apps you need a second cable (VB-Audio A+B).
 If you quit the app, set your headset as the default output again or you'll hear nothing.
 
+## Checkout 
+
+<p align="center">
+  <img src="docs/media/home.png" alt="Home" width="85%">
+</p>
+
+<p align="center">
+  <img src="docs/media/settings.png" alt="Settings" width="85%">
+</p>
+
 ## First-run checklist (please report what happens)
 | # | Do this | Expected |
 |---|---|---|
