@@ -1,0 +1,16 @@
+[package]
+name = "p3d-daemon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+p3d-core = { path = "../p3d-core" }
+p3d-engine = { path = "../p3d-engine" }
+p3d-platform = { path = "../p3d-platform" }
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+simplelog = "0.12"
