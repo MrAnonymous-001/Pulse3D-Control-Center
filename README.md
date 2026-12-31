@@ -1,68 +1,78 @@
-# PULSE 3D Control Center 0.2.0
+# PULSE 3D Control Center
 
-Unofficial Windows companion for the Sony PULSE 3D wireless headset (CFI-ZWH1) with its USB
-adapter (054C:0D5E). Not made or endorsed by Sony.
+Unofficial companion app for the Sony PULSE 3D wireless headset (CFI-ZWH1, USB adapter `054C:0D5E`).
+Not made or endorsed by Sony. **Not yet tested with a real headset.**
 
-**Status: first build. It has not yet been run on Windows or with a real headset.**
+A Qt Quick (QML) window over a Rust service that does the audio and device work.
 
-## Install
-Run `PULSE3D-Control-Center-Setup.exe`. The installer is unsigned, so SmartScreen will warn
-("More info" > "Run anyway"). Needs Windows 10/11 x64 with the Microsoft Edge WebView2 Runtime
-(preinstalled on Windows 11).
+## Build and run
 
-## Set up audio processing
-1. Install VB-CABLE (https://vb-audio.com/Cable/) and reboot.
-2. The app makes **CABLE Input** the default output while processing runs, and switches back afterwards.
-3. In the app, Setup: Source = CABLE Input, Headset output = your headset.
-4. Home: turn on **Enhance audio**.
-For 7.1 surround, configure CABLE Input as 7.1 in the classic Sound control panel.
-To send the processed microphone to chat apps you need a second cable (VB-Audio A+B).
-If you quit the app, set your headset as the default output again or you'll hear nothing.
+You need Rust 1.89+ and Qt 6.4+.
 
-## Checkout 
+```sh
+# Arch
+sudo pacman -S qt6-base qt6-declarative alsa-lib systemd-libs pkgconf libpulse xdotool
+# Debian / Ubuntu
+sudo apt install qt6-base-dev qt6-declarative-dev libasound2-dev libudev-dev pkg-config pulseaudio-utils xdotool \
+  qml6-module-qtcore qml6-module-qtqml-workerscript qml6-module-qtquick qml6-module-qtquick-window \
+  qml6-module-qtquick-controls qml6-module-qtquick-templates qml6-module-qtquick-layouts \
+  qml6-module-qtquick-dialogs qml6-module-qtquick-shapes qml6-module-qt-labs-platform \
+  qml6-module-qt-labs-folderlistmodel
+# Both: let your user read the headset
+sudo cp platform/linux/70-pulse3d.rules /etc/udev/rules.d/ && sudo udevadm control --reload
 
-<p align="center">
-  <img src="docs/media/home.png" alt="Home" width="85%">
-</p>
+cargo run --release -p p3d-console
+```
 
-<p align="center">
-  <img src="docs/media/settings.png" alt="Settings" width="85%">
-</p>
+On Windows, install the MSVC build tools and Qt 6 (MSVC), and put Qt's `bin` folder on `PATH`.
 
-## First-run checklist (please report what happens)
-| # | Do this | Expected |
-|---|---|---|
-| 1 | Plug in the adapter | Home shows "Adapter connected" |
-| 2 | Press headset volume | Battery, volume, mic state appear |
-| 3 | Press the mic mute button | Headset mic shows Muted / Live |
-| 4 | Open Buttons, press CHAT then GAME | The matching card lights up (else use Swap); the chosen action runs |
-| 5 | Pull the adapter out, plug it back | Status drops, then returns on the next button press |
-| 6 | Turn on Enhance audio, change the EQ | Sound changes without restarting apps |
-| 7 | Setup: Test left / Test right | Beep on the correct side |
-| 8 | Process microphone + Hear yourself | You hear your voice |
-| 9 | Device: Export report | Send this file back if anything above fails |
+Test with `cargo t && cargo lint`. Package with `cargo build --release && python scripts/package.py`
+(Windows installer via NSIS, or a Linux tarball, in `dist/`).
 
-## Hardware: what is and isn't possible
-The adapter pushes an 8-byte status report (ID 0xB0, usage page 0xFF01) when something changes.
-This app only reads it. Published tests found it rejects status requests and writes, so headset
-volume, sidetone, on-board EQ and hardware chat/game balance cannot be set from the PC. The
-software mixer stands in for the last one.
+## Set up audio processing (Windows)
 
-The protocol was worked out by others from passive captures. Thanks to
-github.com/medinpiranej/headset-stats, github.com/Matheus-Gomez/pulse3d-control and
-github.com/Ashraf-Obay/pulse3d-battery.
+1. Install [VB-CABLE](https://vb-audio.com/Cable/) and reboot.
+2. On Setup, choose Source = CABLE Input and Headset output = your headset.
+3. On Home, turn on **Enhance audio**. CABLE Input is the default output while it runs.
 
-## Not included
-- Automatic updates (needs a release server and signing key).
-- A built-in virtual audio driver (needs a signed Windows kernel driver), hence VB-CABLE.
+For 7.1 surround, configure CABLE Input as 7.1 in the classic Sound control panel. Sending the processed
+microphone to chat apps needs a second cable (VB-Audio A+B). If the app is killed, set your headset
+as the default output again.
 
-## Files
-Settings, last status and `app.log` live in `%APPDATA%\local.pulse3d.control`.
+For the equaliser without VB-CABLE, install Equalizer APO, tick the headset in its Configurator and
+restart. Surround and clarity still need VB-CABLE.
 
-## Build from source
-On Windows with Rust (MSVC) and Node: `cd ui && npm ci && npm run build`, then
-`cargo build --release -p pulse3d-control --features tauri/custom-protocol`.
-Tests: `cargo test -p p3d-core`.
+## First-run checklist
 
-## Equaliser without VB-CABLE
-Install Equalizer APO, tick the headset in its Configurator and restart. The app detects it and writes `config/pulse3d.txt`. Surround and clarity still need the VB-CABLE route.
+| Do this | Expected |
+|---|---|
+| Plug in the adapter | Home shows "Adapter connected" |
+| Press headset volume | Battery, volume and mic state appear |
+| Press CHAT, then GAME | The matching card on Buttons lights up (else use Swap) |
+| Turn on Enhance audio and change the EQ | Sound changes without restarting apps |
+| Setup: Test left / right | A beep on the correct side |
+| Device: Export report | Send this file if anything above fails |
+
+The adapter only reports status. Headset volume, sidetone, on-board EQ and hardware chat/game balance
+cannot be set from the PC. Settings and `app.log` live in `%APPDATA%\local.pulse3d.control` on Windows
+and `~/.config/pulse3d-control` on Linux.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `crates/p3d-core` | DSP, mixer, settings, protocol decoder |
+| `crates/p3d-platform` | Windows and Linux code |
+| `crates/p3d-engine` | Audio streams and the read-only HID listener |
+| `crates/p3d-daemon` | The service and its JSON interface |
+| `crates/p3d-console` | Desktop app: the cxx-qt bridge |
+| `control-surface` | QML interface, fonts and icons |
+
+More in [architecture](docs/architecture.md), [IPC](docs/ipc.md) and [platforms](docs/platforms.md).
+
+## License
+
+GPL-3.0-or-later. Copyright (C) 2026 Plaksh Sharma. See [LICENSE](LICENSE).
+
+The device protocol comes from community captures: medinpiranej/headset-stats,
+Matheus-Gomez/pulse3d-control and Ashraf-Obay/pulse3d-battery.
