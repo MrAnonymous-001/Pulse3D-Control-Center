@@ -1,8 +1,10 @@
 mod chime;
+mod com;
 mod keys;
 mod sessions;
 mod system;
 pub use chime::chime;
+pub use com::keep_com_alive;
 pub use keys::tap;
 pub use sessions::{apply, foreground_exe, list, set_default};
 pub use system::*;

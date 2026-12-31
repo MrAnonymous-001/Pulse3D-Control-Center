@@ -24,6 +24,9 @@ fn home(var: &str, fallback: &str) -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(fallback))
 }
 
+/// Only Windows has anything to prepare before using audio.
+pub fn keep_com_alive() {}
+
 pub fn default_data_dir() -> PathBuf {
     home("XDG_CONFIG_HOME", ".config").join("pulse3d-control")
 }

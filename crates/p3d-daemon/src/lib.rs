@@ -126,6 +126,8 @@ impl Service {
         let lock = fs::File::create(dir.join("daemon.lock"))?;
         lock.try_lock().map_err(|_| StartError::AlreadyRunning)?;
         init_log(&dir);
+        // Must come before anything lists or opens an audio device.
+        platform::keep_com_alive();
 
         let (mut settings, warning) = Settings::load(&dir.join("settings.json"));
         choose_devices(&mut settings);

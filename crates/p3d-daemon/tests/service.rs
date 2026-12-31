@@ -229,3 +229,17 @@ fn meters_and_diagnostics_work_without_hardware() {
         .unwrap();
     assert!(fs::read_to_string(path).unwrap().contains("Audio engine"));
 }
+
+#[test]
+fn devices_can_be_listed_after_the_first_thread_exits() {
+    // On Windows this crashed with an access violation: see `keep_com_alive`.
+    for i in 0..3 {
+        std::thread::spawn(move || {
+            let dir = Scratch::new(&format!("threads{i}"));
+            let (service, _rx) = start(&dir);
+            service.dispatch("devices", &Value::Null).unwrap();
+        })
+        .join()
+        .unwrap();
+    }
+}
