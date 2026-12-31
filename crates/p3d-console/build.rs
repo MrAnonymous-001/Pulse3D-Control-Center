@@ -38,6 +38,9 @@ fn main() {
         // Qt uses the icon named IDI_ICON1 for its windows as well.
         let mut resource = winresource::WindowsResource::new();
         resource.set_icon_with_id(&format!("{SURFACE}/assets/icons/icon.ico"), "IDI_ICON1");
-        resource.compile().expect("icon resource");
+        let manifest = "../../platform/windows/pulse3d-control-center.manifest";
+        println!("cargo::rerun-if-changed={manifest}");
+        resource.set_manifest_file(manifest);
+        resource.compile().expect("Windows resources");
     }
 }
