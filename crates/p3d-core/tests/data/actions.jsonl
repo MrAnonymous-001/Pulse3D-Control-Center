@@ -1,0 +1,14 @@
+{"type": "params", "params": {"eq": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "preamp": 0, "bass": 0, "treble": 0, "clarity": 0, "surround": false, "surroundAmount": 0.6, "limiter": true, "bypass": false}}
+{"type": "preset", "name": "Movie"}
+{"type": "savePreset", "name": "Mine"}
+{"type": "deletePreset", "name": "Mine"}
+{"type": "presetApps", "name": "Gaming", "apps": ["game.exe"]}
+{"type": "mic", "params": {"gain": 0, "suppression": true, "gate": false, "gateThreshold": -45, "voice": 0.2, "monitor": false, "monitorLevel": 0.3}}
+{"type": "micProfile", "name": "Natural"}
+{"type": "saveMicProfile", "name": "Desk"}
+{"type": "routing", "routing": {"source": null, "output": "Headset", "mic": null, "micOutput": null, "engineOn": true, "micOn": false}}
+{"type": "role", "exe": "discord.exe", "role": "chat"}
+{"type": "level", "exe": "game.exe", "level": 0.5}
+{"type": "prefs", "mixerOn": false, "balance": 30, "autoSwitch": true, "accent": "#7c6cff", "closeToTray": true, "shortcuts": true, "batteryAlert": 20}
+{"type": "micMute", "muted": true}
+{"type": "buttons", "chat": {"kind": "balance"}, "game": {"kind": "keys", "keys": "F13"}, "swap": false}

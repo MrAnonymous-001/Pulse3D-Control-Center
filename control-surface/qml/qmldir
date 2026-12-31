@@ -1,0 +1,7 @@
+singleton Theme 1.0 Theme.qml
+singleton Store 1.0 Store.qml
+singleton Format 1.0 Format.qml
+Main 1.0 Main.qml
+BannerWindow 1.0 BannerWindow.qml
+Smoke 1.0 Smoke.qml
+Tray 1.0 Tray.qml
