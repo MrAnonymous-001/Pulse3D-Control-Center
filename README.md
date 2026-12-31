@@ -5,6 +5,16 @@ Not made or endorsed by Sony. **Not yet tested with a real headset.**
 
 A Qt Quick (QML) window over a Rust service that does the audio and device work.
 
+## Checkout 
+
+<p align="center">
+  <img src="docs/media/home.png" alt="Home" width="85%">
+</p>
+
+<p align="center">
+  <img src="docs/media/settings.png" alt="Settings" width="85%">
+</p>
+
 ## Build and run
 
 You need Rust 1.89+ and Qt 6.4+.
