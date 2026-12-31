@@ -1,7 +1,11 @@
 //! One window per user: a second launch asks the first to come forward.
 use interprocess::local_socket::{prelude::*, GenericNamespaced, ListenerOptions, Stream};
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::{io, path::Path, thread};
+use std::{
+    io::{self, Read},
+    path::Path,
+    thread,
+};
 
 /// Keyed by the settings folder, so users and test runs don't reach each other.
 fn socket_name(dir: &Path) -> String {
@@ -28,10 +32,15 @@ pub fn listen(dir: &Path, on_show: impl Fn() + Send + 'static) -> io::Result<()>
 
 /// False when nothing is listening, for example if the headless daemon holds the lock.
 pub fn ask_to_show(dir: &Path) -> bool {
-    socket_name(dir)
+    let Ok(mut connection) = socket_name(dir)
         .to_ns_name::<GenericNamespaced>()
         .and_then(Stream::connect)
-        .is_ok()
+    else {
+        return false;
+    };
+    // Wait for the listener to hang up: Windows loses a caller that leaves before being accepted.
+    let _ = connection.read(&mut [0]);
+    true
 }
 
 #[cfg(test)]
