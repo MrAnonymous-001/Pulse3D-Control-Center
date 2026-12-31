@@ -77,14 +77,7 @@ pub mod qobject {
         fn show_requested(self: Pin<&mut Backend>);
 
         #[qsignal]
-        fn meters(
-            self: Pin<&mut Backend>,
-            spectrum: QList_f32,
-            output: f32,
-            mic: f32,
-            buffered: f32,
-            underruns: f64,
-        );
+        fn meters(self: Pin<&mut Backend>, spectrum: QList_f32, output: f32, mic: f32, buffered: f32, underruns: f64);
     }
 
     impl cxx_qt::Threading for Backend {}
