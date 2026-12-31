@@ -65,7 +65,15 @@ fn init_log(dir: &Path) {
         // Fails only if a logger already exists, which is fine.
         let _ = simplelog::WriteLogger::init(log::LevelFilter::Info, simplelog::Config::default(), f);
     }
-    std::panic::set_hook(Box::new(|p| log::error!("{p}")));
+    // Once per process, and on top of the default hook so test failures still print their reason.
+    static HOOK: std::sync::Once = std::sync::Once::new();
+    HOOK.call_once(|| {
+        let default = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |p| {
+            log::error!("{p}");
+            default(p);
+        }));
+    });
 }
 
 /// First run: point at the headset and a virtual cable if the system has them.
